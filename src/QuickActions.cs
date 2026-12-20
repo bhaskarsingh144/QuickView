@@ -15,7 +15,8 @@ internal enum QuickHit
     TileSoundSettings,
     TileTextSettings,
     TileMute,
-    TileAppRestart
+    TileAppRestart,
+    TileKeyboard
 }
 
 internal enum QuickArm
@@ -38,6 +39,7 @@ internal sealed class QuickActions
     public Rectangle TileTextSettings;
     public Rectangle TileMute;
     public Rectangle TileAppRestart;
+    public Rectangle TileKeyboard;
 
     public bool Muted;
     public string StatusLine = "";
@@ -57,6 +59,7 @@ internal sealed class QuickActions
         TileTextSettings = Rectangle.Empty;
         TileMute = Rectangle.Empty;
         TileAppRestart = Rectangle.Empty;
+        TileKeyboard = Rectangle.Empty;
     }
 
     public void ClearArmIfExpired()
@@ -85,6 +88,7 @@ internal sealed class QuickActions
         if (TileTextSettings.Contains(p)) return QuickHit.TileTextSettings;
         if (TileMute.Contains(p)) return QuickHit.TileMute;
         if (TileAppRestart.Contains(p)) return QuickHit.TileAppRestart;
+        if (TileKeyboard.Contains(p)) return QuickHit.TileKeyboard;
         return QuickHit.None;
     }
 
@@ -374,6 +378,27 @@ internal sealed class QuickActions
             {
                 g.DrawArc(pen, r.X + r.Width / 2, r.Y + 2, r.Width / 2 - 1, r.Height - 4, -50, 100);
             }
+        }
+    }
+
+    public static void GlyphKeyboard(Graphics g, Rectangle r, Color ink)
+    {
+        using (Pen pen = new Pen(ink, 1.5f))
+        {
+            pen.StartCap = LineCap.Round;
+            pen.EndCap = LineCap.Round;
+            int inset = Math.Max(1, r.Width / 12);
+            Rectangle cap = new Rectangle(r.X + inset, r.Y + r.Height / 5, r.Width - inset * 2, r.Height - r.Height / 3);
+            g.DrawRectangle(pen, cap);
+            int rowY = cap.Y + cap.Height / 3;
+            g.DrawLine(pen, cap.X + 2, rowY, cap.Right - 2, rowY);
+            int keyW = Math.Max(2, cap.Width / 6);
+            int keyY = cap.Y + 2;
+            g.DrawRectangle(pen, cap.X + 2, keyY, keyW, Math.Max(2, cap.Height / 5));
+            g.DrawRectangle(pen, cap.X + 4 + keyW, keyY, keyW, Math.Max(2, cap.Height / 5));
+            int spaceW = Math.Max(6, cap.Width / 2);
+            int spaceY = cap.Bottom - Math.Max(3, cap.Height / 5) - 2;
+            g.DrawLine(pen, cap.X + (cap.Width - spaceW) / 2, spaceY, cap.X + (cap.Width + spaceW) / 2, spaceY);
         }
     }
 

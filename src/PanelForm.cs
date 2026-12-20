@@ -66,6 +66,7 @@ internal sealed class PanelForm : Form
     private readonly AudioControl _audio = new AudioControl();
     private readonly BrightnessControl _brightness = new BrightnessControl();
     private QuickSettingsPopup _quickPopup;
+    private OnScreenKeyboardForm _osk;
     private DateTime _quickLeaveSince = DateTime.MinValue;
     /// <summary>After click/Esc close, skip hover-reopen until the pointer leaves the drawer hit.</summary>
     private bool _quickSuppressHoverOpen;
@@ -180,6 +181,7 @@ internal sealed class PanelForm : Form
         {
             CreateParams cp = base.CreateParams;
             ShellChrome.Prepare(cp);
+            cp.ExStyle |= 0x08000000;
             return cp;
         }
     }
@@ -206,6 +208,7 @@ internal sealed class PanelForm : Form
             _quickPopup.Dispose();
             _quickPopup = null;
         }
+        DisposeOnScreenKeyboard();
         _audio.Dispose();
         _brightness.Dispose();
         _fontLabel.Dispose();
@@ -411,6 +414,7 @@ internal sealed class PanelForm : Form
         _syncing = true;
         try
         {
+            ForegroundTarget.Poll();
             TickSmoothScroll();
             TickQuickPopup(Control.MousePosition);
             Point pt = Control.MousePosition;
@@ -433,6 +437,7 @@ internal sealed class PanelForm : Form
             if (IsHandleCreated)
                 ShellChrome.PinSoon(Handle);
             RaiseQuickPopup();
+            RaiseOnScreenKeyboard();
         }
         catch
         {
@@ -503,7 +508,7 @@ internal sealed class PanelForm : Form
             return;
         _quickSuppressHoverOpen = false;
         if (_quickPopup == null || _quickPopup.IsDisposed)
-            _quickPopup = new QuickSettingsPopup(_audio, _dpi, Fit(), _textFit);
+            _quickPopup = new QuickSettingsPopup(_audio, _dpi, Fit(), _textFit, ToggleOnScreenKeyboard, OnScreenKeyboardOpen);
         _quickPopup.ShowBesidePanel(Bounds);
         RaiseQuickPopup();
         _quickLeaveSince = DateTime.MinValue;
@@ -535,6 +540,61 @@ internal sealed class PanelForm : Form
     {
         if (_quickPopup != null && !_quickPopup.IsDisposed && _quickPopup.Visible)
             _quickPopup.SyncBesidePanel(Bounds);
+    }
+
+    private void RaiseOnScreenKeyboard()
+    {
+        if (_osk != null && !_osk.IsDisposed && _osk.Visible)
+            _osk.RaiseAbove();
+    }
+
+    private bool OnScreenKeyboardOpen()
+    {
+        return _osk != null && !_osk.IsDisposed && _osk.Visible;
+    }
+
+    private void ToggleOnScreenKeyboard()
+    {
+        if (OnScreenKeyboardOpen())
+        {
+            CloseOnScreenKeyboard();
+            return;
+        }
+        OpenOnScreenKeyboard();
+    }
+
+    private void OpenOnScreenKeyboard()
+    {
+        if (!IsHandleCreated)
+            return;
+        if (_osk == null || _osk.IsDisposed)
+            _osk = new OnScreenKeyboardForm(_dpi, Fit(), _textFit);
+        ForegroundTarget.Poll();
+        Rectangle drawer = Rectangle.Empty;
+        if (QuickPopupOpen())
+            drawer = _quickPopup.Bounds;
+        _osk.ShowKeyboard(Bounds, drawer);
+        RaiseOnScreenKeyboard();
+        if (_quickPopup != null && !_quickPopup.IsDisposed && _quickPopup.Visible)
+            _quickPopup.Invalidate();
+    }
+
+    private void CloseOnScreenKeyboard()
+    {
+        if (_osk != null && !_osk.IsDisposed && _osk.Visible)
+            _osk.HideKeyboard();
+        if (_quickPopup != null && !_quickPopup.IsDisposed && _quickPopup.Visible)
+            _quickPopup.Invalidate();
+    }
+
+    private void DisposeOnScreenKeyboard()
+    {
+        if (_osk != null)
+        {
+            if (!_osk.IsDisposed)
+                _osk.Dispose();
+            _osk = null;
+        }
     }
 
     private void ToggleQuickPopup()
@@ -603,6 +663,13 @@ internal sealed class PanelForm : Form
     {
         const int WM_DPICHANGED = 0x02E0;
         const int WM_DISPLAYCHANGE = 0x007E;
+        const int WM_MOUSEACTIVATE = 0x0021;
+        const int MA_NOACTIVATE = 3;
+        if (m.Msg == WM_MOUSEACTIVATE)
+        {
+            m.Result = (IntPtr)MA_NOACTIVATE;
+            return;
+        }
         if (ShellChrome.SwallowMinimize(ref m))
             return;
         if (m.Msg == WM_DPICHANGED || m.Msg == WM_DISPLAYCHANGE)
@@ -621,7 +688,11 @@ internal sealed class PanelForm : Form
                 _quickPopup.Dispose();
                 _quickPopup = null;
             }
+            bool oskWasOpen = OnScreenKeyboardOpen();
+            DisposeOnScreenKeyboard();
             ApplySize();
+            if (oskWasOpen)
+                OpenOnScreenKeyboard();
             if (_shown)
                 Place(true, true);
             Invalidate();
