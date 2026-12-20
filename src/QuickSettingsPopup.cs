@@ -13,6 +13,8 @@ internal sealed class QuickSettingsPopup : Form
     private static readonly Color TextMuted = UiTheme.Muted;
 
     private readonly AudioControl _audio;
+    private readonly Action _toggleKeyboard;
+    private readonly Func<bool> _keyboardOpen;
     private readonly QuickActions _quick = new QuickActions();
     private readonly Font _fontLabel;
     private readonly Font _fontValue;
@@ -24,12 +26,14 @@ internal sealed class QuickSettingsPopup : Form
     private QuickHit _hover = QuickHit.None;
     private DateTime _lastPoll = DateTime.MinValue;
 
-    private const int TileCount = 10;
+    private const int TileCount = 11;
     private const int TileCols = 3;
 
-    public QuickSettingsPopup(AudioControl audio, float dpi, float fit, float textFit)
+    public QuickSettingsPopup(AudioControl audio, float dpi, float fit, float textFit, Action toggleKeyboard, Func<bool> keyboardOpen)
     {
         _audio = audio;
+        _toggleKeyboard = toggleKeyboard;
+        _keyboardOpen = keyboardOpen;
         _dpi = dpi < 96f ? 96f : dpi;
         _fit = fit < 0.62f ? 0.62f : fit;
         _textFit = textFit < 0.8f ? 0.8f : textFit;
@@ -66,6 +70,7 @@ internal sealed class QuickSettingsPopup : Form
         {
             CreateParams cp = base.CreateParams;
             cp.ExStyle |= 0x00000080;
+            cp.ExStyle |= 0x08000000;
             cp.ExStyle &= ~0x00000008;
             cp.ExStyle &= ~0x00040000;
             return cp;
@@ -75,6 +80,18 @@ internal sealed class QuickSettingsPopup : Form
     public bool ContainsScreenPoint(Point screenPt)
     {
         return Visible && Bounds.Contains(screenPt);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        const int wmMouseActivate = 0x0021;
+        const int maNoActivate = 3;
+        if (m.Msg == wmMouseActivate)
+        {
+            m.Result = (IntPtr)maNoActivate;
+            return;
+        }
+        base.WndProc(ref m);
     }
 
     public void ShowBesidePanel(Rectangle panelScreen)
@@ -274,29 +291,31 @@ internal sealed class QuickSettingsPopup : Form
             "Sound",
             _quick.Muted ? "Unmute" : "Mute",
             "Relaunch",
-            "Text"
+            "Text",
+            "Keyboard"
         };
         QuickHit[] hits = new QuickHit[]
         {
             QuickHit.TileExplorer, QuickHit.TileLock, QuickHit.TileSleep,
             QuickHit.TileRestart, QuickHit.TileShutdown, QuickHit.TileDisplaySettings,
             QuickHit.TileSoundSettings, QuickHit.TileMute, QuickHit.TileAppRestart,
-            QuickHit.TileTextSettings
+            QuickHit.TileTextSettings, QuickHit.TileKeyboard
         };
         Action<Graphics, Rectangle, Color>[] glyphs = new Action<Graphics, Rectangle, Color>[]
         {
             QuickActions.GlyphExplorer, QuickActions.GlyphLock, QuickActions.GlyphSleep,
             QuickActions.GlyphRestart, QuickActions.GlyphShutdown, QuickActions.GlyphSettings,
             QuickActions.GlyphSpeakerOpen, QuickActions.GlyphSpeakerOpen, QuickActions.GlyphAppRestart,
-            QuickActions.GlyphTextAa
+            QuickActions.GlyphTextAa, QuickActions.GlyphKeyboard
         };
+        bool keyboardOn = _keyboardOpen != null && _keyboardOpen();
         for (int i = 0; i < TileCount; i++)
         {
             int col = i % TileCols;
             int row = i / TileCols;
             Rectangle cellRect = new Rectangle(gridX + col * (cell + gap), y + row * (cell + gap), cell, cell);
             AssignTile(hits[i], cellRect);
-            bool hover = _hover == hits[i];
+            bool hover = _hover == hits[i] || (hits[i] == QuickHit.TileKeyboard && keyboardOn);
             bool armed = (hits[i] == QuickHit.TileRestart && _quick.Armed == QuickArm.Restart)
                 || (hits[i] == QuickHit.TileShutdown && _quick.Armed == QuickArm.Shutdown);
             if (hits[i] == QuickHit.TileMute)
@@ -339,6 +358,7 @@ internal sealed class QuickSettingsPopup : Form
         else if (hit == QuickHit.TileTextSettings) _quick.TileTextSettings = r;
         else if (hit == QuickHit.TileMute) _quick.TileMute = r;
         else if (hit == QuickHit.TileAppRestart) _quick.TileAppRestart = r;
+        else if (hit == QuickHit.TileKeyboard) _quick.TileKeyboard = r;
     }
 
     private static GraphicsPath Round(Rectangle r, int radius)
@@ -467,6 +487,13 @@ internal sealed class QuickSettingsPopup : Form
                 _quick.StatusLine = SystemActions.LastError;
                 Invalidate();
             }
+            return;
+        }
+        if (hit == QuickHit.TileKeyboard)
+        {
+            if (_toggleKeyboard != null)
+                _toggleKeyboard();
+            Invalidate();
         }
     }
 }

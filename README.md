@@ -53,9 +53,11 @@ Open from the left-edge drawer control (hover or click):
 
 | Section | What you get |
 | --- | --- |
-| **Actions** | Grid: Explorer, Lock, Sleep, Restart, Shut down, Display, Sound, Mute, Relaunch (restarts QuickView), Text (opens **Accessibility → Text size**) |
+| **Actions** | Grid: Explorer, Lock, Sleep, Restart, Shut down, Display, Sound, Mute, Relaunch (restarts QuickView), Text (opens **Accessibility → Text size**), Keyboard (persistent on-screen keyboard) |
 
 Restart and Shut down require a second confirm within two seconds.
+
+**Keyboard** stays on screen until you close it. It does not take focus, so mouse use and physical typing leave it up (unlike the Windows OSK). Keys go to the app you were using, including fullscreen players such as PotPlayer (`A` / `S` for audio and subtitles). **Keys** is a compact US QWERTY layout with sticky Ctrl / Shift / Alt / Win. **Combos** sends one-click chords: Shift+S, Ctrl+Delete, Win+Shift+S, Ctrl+C/V/X/Z/A, Alt+Tab, Alt+F4, Win+D, Ctrl+Shift+Esc, PrtSc, F11. Leaving the Actions drawer hides the drawer only; the keyboard remains.
 
 ### Smart shell behavior
 
@@ -98,7 +100,7 @@ Output: `bin\QuickView.exe`
 .\scripts\test.ps1
 ```
 
-Runs unit tests (SliderWheel, OpacityFade, DisplayScale, ChromeLayout, BrightnessChrome). Manual matrices: [docs/TEST-SliderWheel.md](docs/TEST-SliderWheel.md), [docs/TEST-PanelBrightness.md](docs/TEST-PanelBrightness.md), [docs/TEST-DisplayScale.md](docs/TEST-DisplayScale.md).
+Runs unit tests (SliderWheel, OpacityFade, DisplayScale, ChromeLayout, BrightnessChrome, KeyInjector, ComboCatalog). Manual matrices: [docs/TEST-SliderWheel.md](docs/TEST-SliderWheel.md), [docs/TEST-PanelBrightness.md](docs/TEST-PanelBrightness.md), [docs/TEST-DisplayScale.md](docs/TEST-DisplayScale.md), [docs/TEST-OnScreenKeyboard.md](docs/TEST-OnScreenKeyboard.md).
 
 ---
 
@@ -113,7 +115,7 @@ Runs unit tests (SliderWheel, OpacityFade, DisplayScale, ChromeLayout, Brightnes
 
 **Metric chips** — resting shows CPU + Memory only; click CPU, Memory, GPU, or Disk for a detailed view; click again to return to the resting page.
 
-**Quick settings** — drawer control on the left edge of the panel (tile grid; hover opens instantly at full opacity). Esc or leave the drawer to close (brief leave grace).
+**Quick settings** — drawer control on the left edge of the panel (tile grid; hover opens instantly at full opacity). Esc or leave the drawer to close (brief leave grace). Keyboard stays up after the drawer closes; dismiss it with the keyboard Close button.
 
 ---
 

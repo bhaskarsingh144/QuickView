@@ -80,5 +80,16 @@ Run-Suite "BrightnessChromeTests" @(
     (Join-Path $testsDir "BrightnessChromeTests.cs")
 ) "BrightnessChromeTests.exe"
 
+Run-Suite "KeyInjectorTests" @(
+    (Join-Path $srcDir "KeyInjector.cs"),
+    (Join-Path $testsDir "KeyInjectorTests.cs")
+) "KeyInjectorTests.exe"
+
+Run-Suite "ComboCatalogTests" @(
+    (Join-Path $srcDir "KeyInjector.cs"),
+    (Join-Path $srcDir "ComboCatalog.cs"),
+    (Join-Path $testsDir "ComboCatalogTests.cs")
+) "ComboCatalogTests.exe"
+
 Write-Host "All test suites passed." -ForegroundColor Green
 exit 0
