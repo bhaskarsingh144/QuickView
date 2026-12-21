@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 internal enum OskView
@@ -24,7 +25,8 @@ internal enum OskHit
 
 /// <summary>
 /// Persistent no-activate on-screen keyboard. Clicks inject chords into the
-/// current foreground window without stealing focus.
+/// current foreground window without stealing focus. Layout follows the
+/// Windows taskbar touch keyboard: large keys, no function row.
 /// </summary>
 internal sealed class OnScreenKeyboardForm : Form
 {
@@ -44,8 +46,8 @@ internal sealed class OnScreenKeyboardForm : Form
     private readonly Font _fontSmall;
     private readonly Font _fontChip;
     private float _dpi;
-    private float _fit;
     private float _textFit;
+    private float _keyScale = 1f;
     private OskView _view;
     private int _latchedMods;
     private string _status = "";
@@ -54,6 +56,7 @@ internal sealed class OnScreenKeyboardForm : Form
     private bool _placed;
     private bool _dragging;
     private Point _dragOffset;
+    private int _hitPad;
 
     private Rectangle _closeRect;
     private Rectangle _tabKeys;
@@ -64,11 +67,11 @@ internal sealed class OnScreenKeyboardForm : Form
 
     private const int WmMouseActivate = 0x0021;
     private const int MaNoActivate = 3;
+    private const int VkCapital = 0x14;
 
     public OnScreenKeyboardForm(float dpi, float fit, float textFit)
     {
         _dpi = dpi < 96f ? 96f : dpi;
-        _fit = fit < 0.62f ? 0.62f : fit;
         _textFit = textFit < 0.8f ? 0.8f : textFit;
         _view = LastView;
         FormBorderStyle = FormBorderStyle.None;
@@ -82,10 +85,10 @@ internal sealed class OnScreenKeyboardForm : Form
         AutoScaleMode = AutoScaleMode.None;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
         float text = FontEm();
-        _fontTitle = ChromeFonts.CreateUi(11.5f, text);
-        _fontKey = ChromeFonts.CreateUi(10.5f, text);
-        _fontSmall = ChromeFonts.CreateLabel(9f, text);
-        _fontChip = ChromeFonts.CreateUi(10.5f, text);
+        _fontTitle = ChromeFonts.CreateUi(12f, text);
+        _fontKey = ChromeFonts.CreateUi(12f, text);
+        _fontSmall = ChromeFonts.CreateLabel(10f, text);
+        _fontChip = ChromeFonts.CreateUi(11.5f, text);
         KeyPreview = true;
         ApplyLayoutSize();
     }
@@ -185,44 +188,105 @@ internal sealed class OnScreenKeyboardForm : Form
 
     private float FontEm()
     {
-        float t = _fit * _textFit;
-        if (t < 0.55f)
-            t = 0.55f;
+        // Key labels stay near native DPI size. Laptop Fit/TextFit shrinks the
+        // panel chrome; applying it here made mouse targets too small.
+        float t = _textFit;
+        if (t < 0.9f)
+            t = 0.9f;
         return t;
     }
 
     private int Px(int dip)
     {
-        return (int)Math.Round(dip * _dpi / 96f * _fit);
+        return Math.Max(1, (int)Math.Round(dip * _dpi / 96f * _keyScale));
     }
 
     private void ApplyLayoutSize()
     {
+        _keyScale = 1f;
         int w;
         int h;
-        if (_view == OskView.Combos)
+        MeasureWindow(out w, out h);
+        Rectangle work = CurrentWork();
+        int maxW = Math.Max(Px(360), work.Width - Px(16));
+        int maxH = Math.Max(Px(240), work.Height - Px(16));
+        if (w > maxW || h > maxH)
         {
-            w = Px(420);
-            int rows = (ComboCatalog.Count + 1) / 2;
-            h = HeaderH() + Px(12) + rows * Px(44) + Math.Max(0, rows - 1) * Px(8) + Px(16) + StatusH();
-        }
-        else
-        {
-            w = Px(760);
-            h = HeaderH() + Px(8) + Px(26) + Px(6) + 4 * (Px(36) + Px(5)) + Px(36) + Px(14) + StatusH();
+            float sw = w > 0 ? (float)maxW / (float)w : 1f;
+            float sh = h > 0 ? (float)maxH / (float)h : 1f;
+            _keyScale = Math.Min(sw, sh);
+            if (_keyScale > 1f)
+                _keyScale = 1f;
+            if (_keyScale < 0.72f)
+                _keyScale = 0.72f;
+            MeasureWindow(out w, out h);
         }
         Size = new Size(w, h);
         ApplyRegion();
     }
 
+    private void MeasureWindow(out int w, out int h)
+    {
+        if (_view == OskView.Combos)
+        {
+            w = KeysWindowWidth();
+            int rows = (ComboCatalog.Count + 1) / 2;
+            h = HeaderH() + Px(16) + rows * Px(56) + Math.Max(0, rows - 1) * Px(8) + Px(16) + StatusH();
+        }
+        else
+        {
+            w = KeysWindowWidth();
+            h = HeaderH() + Px(12) + 4 * (KeyH() + Gap()) + BottomH() + Px(16) + StatusH();
+        }
+    }
+
+    private int KeysWindowWidth()
+    {
+        return Pad() * 2 + Unit() * 15 + Gap() * 14;
+    }
+
+    private Rectangle CurrentWork()
+    {
+        if (IsHandleCreated)
+            return Screen.FromControl(this).WorkingArea;
+        if (_placed)
+            return Screen.FromPoint(Location).WorkingArea;
+        return Screen.PrimaryScreen.WorkingArea;
+    }
+
     private int HeaderH()
     {
-        return Px(40);
+        return Px(52);
     }
 
     private int StatusH()
     {
-        return string.IsNullOrEmpty(_status) ? Px(8) : Px(22);
+        return string.IsNullOrEmpty(_status) ? Px(8) : Px(24);
+    }
+
+    private int Pad()
+    {
+        return Px(16);
+    }
+
+    private int Gap()
+    {
+        return Px(6);
+    }
+
+    private int Unit()
+    {
+        return Px(44);
+    }
+
+    private int KeyH()
+    {
+        return Px(44);
+    }
+
+    private int BottomH()
+    {
+        return KeyH() * 2 + Gap();
     }
 
     private void ApplyRegion()
@@ -309,7 +373,7 @@ internal sealed class OnScreenKeyboardForm : Form
         if (!string.IsNullOrEmpty(_status))
         {
             using (SolidBrush brush = new SolidBrush(UiTheme.TempHot))
-                g.DrawString(_status, _fontSmall, brush, Px(14), Height - Px(20));
+                g.DrawString(_status, _fontSmall, brush, Px(16), Height - Px(22));
         }
     }
 
@@ -317,16 +381,17 @@ internal sealed class OnScreenKeyboardForm : Form
     {
         _keys.Clear();
         _comboRects.Clear();
-        int pad = Px(12);
+        int pad = Pad();
+        _hitPad = Math.Max(2, Gap() / 2);
         _headerRect = new Rectangle(0, 0, Width, HeaderH());
-        int close = Px(22);
+        int close = Px(36);
         _closeRect = new Rectangle(Width - pad - close, (HeaderH() - close) / 2, close, close);
-        int tabW = Px(72);
-        int tabH = Px(24);
+        int tabW = Px(92);
+        int tabH = Px(36);
         int tabY = (HeaderH() - tabH) / 2;
-        int tabsX = Px(96);
+        int tabsX = Px(120);
         _tabKeys = new Rectangle(tabsX, tabY, tabW, tabH);
-        _tabCombos = new Rectangle(tabsX + tabW + Px(6), tabY, tabW, tabH);
+        _tabCombos = new Rectangle(tabsX + tabW + Px(8), tabY, tabW, tabH);
 
         if (_view == OskView.Keys)
             LayoutKeys(pad);
@@ -336,95 +401,104 @@ internal sealed class OnScreenKeyboardForm : Form
 
     private void LayoutKeys(int pad)
     {
-        int y = HeaderH() + Px(8);
-        int inner = Width - pad * 2;
-        int gap = Px(5);
-        int unit = Math.Max(Px(28), (inner - gap * 13) / 15);
-        int rowH = Px(36);
-        int fH = Px(26);
+        int y = HeaderH() + Px(12);
+        int gap = Gap();
+        int rowH = KeyH();
+        int innerRight = Width - pad;
 
-        string[] fRow = new string[] { "Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" };
-        int fW = Math.Max(Px(28), (inner - gap * (fRow.Length - 1)) / fRow.Length);
-        int fx = pad;
-        for (int i = 0; i < fRow.Length; i++)
-        {
-            AddKey(fRow[i], fRow[i], fx, y, fW, fH, 0);
-            fx += fW + gap;
-        }
-        y += fH + Px(6);
-
-        AddRow(pad, y, unit, rowH, gap, new string[] { "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace" },
-            new float[] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2 });
+        AddFilledRow(pad, y, innerRight, rowH, gap,
+            new string[] { "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace" },
+            new string[] { "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Back" },
+            new string[] { "~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+", "Back" },
+            new float[] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2 },
+            null);
         y += rowH + gap;
-        AddRow(pad, y, unit, rowH, gap, new string[] { "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\" },
-            new float[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5f });
+        AddFilledRow(pad, y, innerRight, rowH, gap,
+            new string[] { "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\" },
+            new string[] { "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\" },
+            new string[] { "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "{", "}", "|" },
+            new float[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5f },
+            null);
         y += rowH + gap;
-        AddRow(pad, y, unit, rowH, gap, new string[] { "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Enter" },
-            new float[] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.2f });
+        AddFilledRow(pad, y, innerRight, rowH, gap,
+            new string[] { "Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Enter" },
+            new string[] { "Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Enter" },
+            new string[] { "Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ":", "\"", "Enter" },
+            new float[] { 1.75f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25f },
+            null);
         y += rowH + gap;
-        AddRow(pad, y, unit, rowH, gap, new string[] { "Shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Shift" },
-            new float[] { 2.2f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.2f },
+        AddFilledRow(pad, y, innerRight, rowH, gap,
+            new string[] { "Shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Shift" },
+            new string[] { "Shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Shift" },
+            new string[] { "Shift", "Z", "X", "C", "V", "B", "N", "M", "<", ">", "?", "Shift" },
+            new float[] { 2.25f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.75f },
             new int[] { KeyMods.Shift, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, KeyMods.Shift });
         y += rowH + gap;
 
-        int ctrlW = unit + unit / 2;
         int x = pad;
-        AddKey("Ctrl", "Ctrl", x, y, ctrlW, rowH, KeyMods.Ctrl);
+        int ctrlW = Unit() + Unit() / 2;
+        int winW = ctrlW;
+        int altW = ctrlW;
+        int delW = ctrlW;
+        int cluster = Unit() * 3 + gap * 2;
+        int bottomH = BottomH();
+        AddKey("Ctrl", "Ctrl", "Ctrl", x, y, ctrlW, bottomH, KeyMods.Ctrl);
         x += ctrlW + gap;
-        AddKey("Win", "Win", x, y, ctrlW, rowH, KeyMods.Win);
-        x += ctrlW + gap;
-        AddKey("Alt", "Alt", x, y, ctrlW, rowH, KeyMods.Alt);
-        x += ctrlW + gap;
-        int rest = (Width - pad) - x;
-        int usable = rest - gap * 5;
-        if (usable < Px(120))
-            usable = Px(120);
-        int arrow = Math.Max(Px(26), usable / 12);
-        int delW = arrow + arrow / 2;
-        int spaceW = usable - delW - arrow * 4;
-        if (spaceW < Px(72))
-        {
-            spaceW = Px(72);
-            arrow = Math.Max(Px(22), (usable - spaceW - delW) / 4);
-            delW = arrow + arrow / 2;
-            spaceW = usable - delW - arrow * 4;
-        }
-        AddKey("Space", "Space", x, y, spaceW, rowH, 0);
+        AddKey("Win", "Win", "Win", x, y, winW, bottomH, KeyMods.Win);
+        x += winW + gap;
+        AddKey("Alt", "Alt", "Alt", x, y, altW, bottomH, KeyMods.Alt);
+        x += altW + gap;
+        int spaceW = innerRight - x - gap - delW - gap - cluster;
+        if (spaceW < Unit())
+            spaceW = Unit();
+        AddKey("Space", "Space", "Space", x, y, spaceW, bottomH, 0);
         x += spaceW + gap;
-        AddKey("Delete", "Del", x, y, delW, rowH, 0);
+        AddKey("Delete", "Del", "Del", x, y, delW, bottomH, 0);
         x += delW + gap;
-        AddKey("Left", "Left", x, y, arrow, rowH, 0);
-        x += arrow + gap;
-        AddKey("Up", "Up", x, y, arrow, rowH, 0);
-        x += arrow + gap;
-        AddKey("Down", "Dn", x, y, arrow, rowH, 0);
-        x += arrow + gap;
-        int rightW = Math.Max(arrow, (Width - pad) - x);
-        AddKey("Right", "Rt", x, y, rightW, rowH, 0);
+        int arrow = Unit();
+        int ax = innerRight - cluster;
+        AddKey("Up", "\u2191", "\u2191", ax + arrow + gap, y, arrow, rowH, 0);
+        AddKey("Left", "\u2190", "\u2190", ax, y + rowH + gap, arrow, rowH, 0);
+        AddKey("Down", "\u2193", "\u2193", ax + arrow + gap, y + rowH + gap, arrow, rowH, 0);
+        int rightW = Math.Max(arrow, innerRight - (ax + (arrow + gap) * 2));
+        AddKey("Right", "\u2192", "\u2192", ax + (arrow + gap) * 2, y + rowH + gap, rightW, rowH, 0);
     }
 
-    private void AddRow(int x, int y, int unit, int h, int gap, string[] labels, float[] weights)
+    private void AddFilledRow(int x, int y, int innerRight, int h, int gap, string[] tokens, string[] labels, string[] shiftLabels, float[] weights, int[] mods)
     {
-        AddRow(x, y, unit, h, gap, labels, weights, null);
-    }
-
-    private void AddRow(int x, int y, int unit, int h, int gap, string[] labels, float[] weights, int[] mods)
-    {
+        float total = 0f;
+        for (int i = 0; i < weights.Length; i++)
+            total += weights[i];
+        int usable = innerRight - x - gap * (tokens.Length - 1);
+        if (usable < tokens.Length)
+            usable = tokens.Length;
         int cx = x;
-        for (int i = 0; i < labels.Length; i++)
+        int remaining = usable;
+        float remainWeight = total;
+        for (int i = 0; i < tokens.Length; i++)
         {
-            int w = Math.Max(unit, (int)Math.Round(unit * weights[i]));
+            int w;
+            if (i == tokens.Length - 1)
+                w = Math.Max(1, innerRight - cx);
+            else
+            {
+                w = Math.Max(1, (int)Math.Round(remaining * (weights[i] / remainWeight)));
+                remaining -= w;
+                remainWeight -= weights[i];
+            }
             int mod = mods != null ? mods[i] : 0;
-            AddKey(labels[i], labels[i], cx, y, w, h, mod);
+            string shift = shiftLabels != null ? shiftLabels[i] : labels[i];
+            AddKey(tokens[i], labels[i], shift, cx, y, w, h, mod);
             cx += w + gap;
         }
     }
 
-    private void AddKey(string token, string label, int x, int y, int w, int h, int mod)
+    private void AddKey(string token, string label, string shiftLabel, int x, int y, int w, int h, int mod)
     {
         OskKey key = new OskKey();
         key.Token = token;
         key.Label = label;
+        key.ShiftLabel = shiftLabel;
         key.Rect = new Rectangle(x, y, w, h);
         key.ModBit = mod;
         _keys.Add(key);
@@ -432,11 +506,11 @@ internal sealed class OnScreenKeyboardForm : Form
 
     private void LayoutCombos(int pad)
     {
-        int y = HeaderH() + Px(12);
+        int y = HeaderH() + Px(16);
         int gap = Px(8);
         int inner = Width - pad * 2;
         int chipW = (inner - gap) / 2;
-        int chipH = Px(44);
+        int chipH = Px(56);
         ComboEntry[] all = ComboCatalog.All();
         for (int i = 0; i < all.Length; i++)
         {
@@ -449,14 +523,14 @@ internal sealed class OnScreenKeyboardForm : Form
     private void DrawHeader(Graphics g)
     {
         using (SolidBrush brush = new SolidBrush(TextMuted))
-            g.DrawString("Keyboard", _fontTitle, brush, Px(14), Px(11));
+            g.DrawString("Keyboard", _fontTitle, brush, Px(16), Px(14));
         DrawTab(g, _tabKeys, "Keys", _view == OskView.Keys, _hover == OskHit.TabKeys);
         DrawTab(g, _tabCombos, "Combos", _view == OskView.Combos, _hover == OskHit.TabCombos);
         bool closeHot = _hover == OskHit.Close;
         Color ink = closeHot ? TextMain : TextMuted;
-        using (Pen pen = new Pen(ink, 1.5f))
+        using (Pen pen = new Pen(ink, 1.8f))
         {
-            int m = Px(6);
+            int m = Px(10);
             g.DrawLine(pen, _closeRect.X + m, _closeRect.Y + m, _closeRect.Right - m, _closeRect.Bottom - m);
             g.DrawLine(pen, _closeRect.Right - m, _closeRect.Y + m, _closeRect.X + m, _closeRect.Bottom - m);
         }
@@ -481,25 +555,45 @@ internal sealed class OnScreenKeyboardForm : Form
 
     private void DrawKeys(Graphics g)
     {
+        bool shift = (_latchedMods & KeyMods.Shift) != 0;
+        bool caps = CapsLockOn();
         for (int i = 0; i < _keys.Count; i++)
         {
             OskKey key = _keys[i];
             bool latched = key.ModBit != 0 && (_latchedMods & key.ModBit) != 0;
+            if (string.Equals(key.Token, "Caps", StringComparison.Ordinal))
+                latched = caps;
             bool hover = _hover == OskHit.Key && _hoverIndex == i;
             Color back = latched ? Color.FromArgb(255, 54, 72, 104) : (hover ? HoverFill : Track);
-            using (GraphicsPath path = Round(key.Rect, Px(6)))
+            using (GraphicsPath path = Round(key.Rect, Px(8)))
             using (SolidBrush brush = new SolidBrush(back))
                 g.FillPath(brush, path);
             if (latched)
             {
                 using (Pen pen = new Pen(Accent, 1.2f))
-                using (GraphicsPath path = Round(key.Rect, Px(6)))
+                using (GraphicsPath path = Round(key.Rect, Px(8)))
                     g.DrawPath(pen, path);
             }
             using (SolidBrush brush = new SolidBrush(TextMain))
             using (StringFormat fmt = Centered())
-                g.DrawString(key.Label, key.Rect.Height < Px(30) ? _fontSmall : _fontKey, brush, key.Rect, fmt);
+                g.DrawString(KeyCaption(key, shift, caps), _fontKey, brush, key.Rect, fmt);
         }
+    }
+
+    private static string KeyCaption(OskKey key, bool shift, bool caps)
+    {
+        if (shift && !string.IsNullOrEmpty(key.ShiftLabel))
+            return key.ShiftLabel;
+        if (key.Token.Length == 1)
+        {
+            char c = key.Token[0];
+            if (c >= 'A' && c <= 'Z')
+            {
+                bool upper = caps;
+                return upper ? key.Token : key.Token.ToLowerInvariant();
+            }
+        }
+        return key.Label;
     }
 
     private void DrawCombos(Graphics g)
@@ -510,14 +604,14 @@ internal sealed class OnScreenKeyboardForm : Form
             Rectangle r = _comboRects[i];
             bool hover = _hover == OskHit.Combo && _hoverIndex == i;
             Color back = hover ? HoverFill : Track;
-            using (GraphicsPath path = Round(r, Px(8)))
+            using (GraphicsPath path = Round(r, Px(10)))
             using (SolidBrush brush = new SolidBrush(back))
                 g.FillPath(brush, path);
             using (SolidBrush title = new SolidBrush(TextMain))
             using (SolidBrush sub = new SolidBrush(TextMuted))
             {
-                g.DrawString(all[i].Label, _fontChip, title, r.X + Px(10), r.Y + Px(6));
-                g.DrawString(all[i].Chord, _fontSmall, sub, r.X + Px(10), r.Y + Px(24));
+                g.DrawString(all[i].Label, _fontChip, title, r.X + Px(14), r.Y + Px(8));
+                g.DrawString(all[i].Chord, _fontSmall, sub, r.X + Px(14), r.Y + Px(30));
             }
         }
     }
@@ -585,7 +679,7 @@ internal sealed class OnScreenKeyboardForm : Form
     private OskHit HitTest(Point p)
     {
         _hoverIndex = -1;
-        if (_closeRect.Contains(p))
+        if (InflateHit(_closeRect).Contains(p))
             return OskHit.Close;
         if (_tabKeys.Contains(p))
             return OskHit.TabKeys;
@@ -593,20 +687,38 @@ internal sealed class OnScreenKeyboardForm : Form
             return OskHit.TabCombos;
         if (_view == OskView.Keys)
         {
+            int best = -1;
+            int bestDist = int.MaxValue;
             for (int i = 0; i < _keys.Count; i++)
             {
+                Rectangle hit = InflateHit(_keys[i].Rect);
+                if (!hit.Contains(p))
+                    continue;
                 if (_keys[i].Rect.Contains(p))
                 {
                     _hoverIndex = i;
                     return OskHit.Key;
                 }
+                int dx = p.X - (_keys[i].Rect.X + _keys[i].Rect.Width / 2);
+                int dy = p.Y - (_keys[i].Rect.Y + _keys[i].Rect.Height / 2);
+                int dist = dx * dx + dy * dy;
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = i;
+                }
+            }
+            if (best >= 0)
+            {
+                _hoverIndex = best;
+                return OskHit.Key;
             }
         }
         else
         {
             for (int i = 0; i < _comboRects.Count; i++)
             {
-                if (_comboRects[i].Contains(p))
+                if (InflateHit(_comboRects[i]).Contains(p))
                 {
                     _hoverIndex = i;
                     return OskHit.Combo;
@@ -616,6 +728,13 @@ internal sealed class OnScreenKeyboardForm : Form
         if (_headerRect.Contains(p))
             return OskHit.Header;
         return OskHit.None;
+    }
+
+    private Rectangle InflateHit(Rectangle r)
+    {
+        Rectangle hit = r;
+        hit.Inflate(_hitPad, _hitPad);
+        return hit;
     }
 
     private void HandleClick(Point p)
@@ -668,6 +787,11 @@ internal sealed class OnScreenKeyboardForm : Form
             Invalidate();
             return;
         }
+        if (string.Equals(key.Token, "Caps", StringComparison.Ordinal))
+        {
+            SendMods(KeyMods.None, KeyInjector.FromUiKey("Caps"));
+            return;
+        }
         ushort vk = KeyInjector.FromUiKey(key.Token);
         SendMods(_latchedMods, vk);
         _latchedMods = KeyMods.None;
@@ -685,6 +809,11 @@ internal sealed class OnScreenKeyboardForm : Form
             ApplyLayoutSize();
         RaiseAbove();
         Invalidate();
+    }
+
+    private static bool CapsLockOn()
+    {
+        return (GetKeyState(VkCapital) & 1) != 0;
     }
 
     private static StringFormat Centered()
@@ -711,10 +840,14 @@ internal sealed class OnScreenKeyboardForm : Form
         return path;
     }
 
+    [DllImport("user32.dll")]
+    private static extern short GetKeyState(int nVirtKey);
+
     private sealed class OskKey
     {
         public string Token;
         public string Label;
+        public string ShiftLabel;
         public Rectangle Rect;
         public int ModBit;
     }

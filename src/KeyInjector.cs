@@ -45,6 +45,7 @@ internal static class KeyInjector
     public const ushort VkShift = 0x10;
     public const ushort VkControl = 0x11;
     public const ushort VkMenu = 0x12;
+    public const ushort VkCapital = 0x14;
     public const ushort VkEscape = 0x1B;
     public const ushort VkSpace = 0x20;
     public const ushort VkLeft = 0x25;
@@ -102,6 +103,9 @@ internal static class KeyInjector
         { vk = VkEscape; return true; }
         if (string.Equals(t, "Tab", StringComparison.OrdinalIgnoreCase))
         { vk = VkTab; return true; }
+        if (string.Equals(t, "Caps", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t, "CapsLock", StringComparison.OrdinalIgnoreCase))
+        { vk = VkCapital; return true; }
         if (string.Equals(t, "Backspace", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(t, "Bksp", StringComparison.OrdinalIgnoreCase))
         { vk = VkBack; return true; }

@@ -57,7 +57,7 @@ Open from the left-edge drawer control (hover or click):
 
 Restart and Shut down require a second confirm within two seconds.
 
-**Keyboard** stays on screen until you close it. It does not take focus, so mouse use and physical typing leave it up (unlike the Windows OSK). Keys go to the app you were using, including fullscreen players such as PotPlayer (`A` / `S` for audio and subtitles). **Keys** is a compact US QWERTY layout with sticky Ctrl / Shift / Alt / Win. **Combos** sends one-click chords: Shift+S, Ctrl+Delete, Win+Shift+S, Ctrl+C/V/X/Z/A, Alt+Tab, Alt+F4, Win+D, Ctrl+Shift+Esc, PrtSc, F11. Leaving the Actions drawer hides the drawer only; the keyboard remains.
+**Keyboard** stays on screen until you close it. It does not take focus, so mouse use and physical typing leave it up (unlike the Windows OSK). Keys go to the app you were using, including fullscreen players such as PotPlayer (`A` / `S` for audio and subtitles). **Keys** follows the Windows taskbar touch keyboard: large mouse targets, US QWERTY with a number row, Caps, sticky Ctrl / Shift / Alt / Win, and an inverted-T arrow cluster. Escape and the function row are omitted from the grid. **Combos** sends one-click chords: Shift+S, Ctrl+Delete, Win+Shift+S, Ctrl+C/V/X/Z/A, Alt+Tab, Alt+F4, Win+D, Ctrl+Shift+Esc, PrtSc, F11. Leaving the Actions drawer hides the drawer only; the keyboard remains.
 
 ### Smart shell behavior
 

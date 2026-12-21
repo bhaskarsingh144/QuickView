@@ -46,7 +46,9 @@ Automated: `.\scripts\test.ps1` (KeyInjector + ComboCatalog suites).
 |----|--------|-------|
 | C1 Placement | | Opens left of the panel / below the drawer; does not cover the docked strip |
 | C2 TopMost | | Stays above normal windows |
-| C3 DPI / 4K | | Keys remain tappable; chrome matches drawer (rounded, opaque) |
+| C3 DPI / 4K | | Keys stay mouse-sized; chrome matches drawer (rounded, opaque) |
+| C3b Keys layout | | No Esc / F-row; number row, Caps, Back, Enter, sticky mods, inverted-T arrows |
+| C3c Mouse hit | | Letter keys are large enough to click; Close and Keys/Combos tabs are easy targets |
 | C4 Panel park | | Keyboard remains after the panel parks |
 | C5 `.\scripts\test.ps1` | | Exit 0 |
 
