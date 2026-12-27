@@ -15,6 +15,8 @@ internal static class KeyInjectorTests
         Expect(KeyInjector.VkSnapshot, KeyInjector.FromUiKey("PrtSc"), "PrtSc vk");
         Expect(KeyInjector.VkEscape, KeyInjector.FromUiKey("Esc"), "Esc vk");
         Expect(KeyInjector.VkTab, KeyInjector.FromUiKey("Tab"), "Tab vk");
+        Expect(KeyInjector.VkCapital, KeyInjector.FromUiKey("Caps"), "Caps vk");
+        Expect(false, KeyInjector.IsExtended(KeyInjector.VkCapital), "Caps not extended");
         Expect((ushort)0, KeyInjector.FromUiKey("Nope"), "unknown vk 0");
         Expect(true, KeyInjector.IsExtended(KeyInjector.VkDelete), "Delete extended");
         Expect(true, KeyInjector.IsExtended(KeyInjector.VkLeft), "Left extended");
