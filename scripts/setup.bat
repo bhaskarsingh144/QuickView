@@ -32,7 +32,7 @@ if not exist "%SRC_DIR%\Program.cs" (
 
 echo Step 1: Compiling QuickView...
 echo.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%build.ps1"
+powershell -NoProfile -File "%SCRIPT_DIR%build.ps1"
 if %errorLevel% neq 0 (
     echo ERROR: Build failed
     pause

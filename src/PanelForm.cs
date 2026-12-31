@@ -274,7 +274,7 @@ internal sealed class PanelForm : Form
     private void RemeasureDisplay()
     {
         RefreshDpi();
-        _display = DisplayScale.Measure(_dpi);
+        _display = DisplayScale.Measure(_dpi, DisplayScale.BoundsFor(this));
         _dpi = _display.Dpi;
         _fit = _display.Fit;
         _textFit = _display.TextFit < 0.8f ? 0.8f : _display.TextFit;
@@ -328,7 +328,7 @@ internal sealed class PanelForm : Form
 
     private int MaxHeight()
     {
-        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        Rectangle area = DisplayScale.WorkAreaFor(this);
         int room = area.Height - Px(96);
         int prefer = Px(820);
         if (room > prefer)
@@ -421,7 +421,9 @@ internal sealed class PanelForm : Form
             bool inside = Bounds.Contains(pt);
             // Panel-only: DPI inset leaves a gap between the 24px edge strip and the
             // panel's right edge. Count that strip as still "on us". Does not change dock.
-            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            Rectangle screen = DisplayScale.BoundsFor(this);
+            ShellChrome.SetScreenBounds(screen);
+            ShellChrome.SetDipScale(_dpi, _fit);
             bool edgeBridge = _shown
                 && pt.X > Bounds.Right && pt.X <= screen.Right
                 && pt.Y >= Bounds.Top && pt.Y <= Bounds.Bottom;
@@ -607,7 +609,7 @@ internal sealed class PanelForm : Form
 
     private void Place(bool show, bool topmost)
     {
-        Rectangle screen = Screen.PrimaryScreen.WorkingArea;
+        Rectangle screen = DisplayScale.WorkAreaFor(this);
         int left = show ? screen.Right - Width - Px(20) : -32000;
         int top = screen.Top + Math.Max(Px(16), (screen.Height - Height) / 2);
         Point cursor = Control.MousePosition;
@@ -625,7 +627,8 @@ internal sealed class PanelForm : Form
         }
         if (show && IsHandleCreated)
             ShellChrome.RestoreIfIconic(Handle);
-        if (_shown != show || Left != left || Top != top)
+        bool staleRest = show && (_shown == false || Left < -10000 || (IsHandleCreated && !Visible));
+        if (_shown != show || Left != left || Top != top || staleRest)
         {
             if (!show && _shown)
             {

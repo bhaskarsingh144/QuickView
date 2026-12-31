@@ -27,15 +27,22 @@ internal struct DisplayProfile
     public float TextFit;
     public bool SixteenTen;
     public bool Ultrawide;
+    public bool HasHardwareDiagonal;
 }
 
 internal static class DisplayScale
 {
     public static DisplayProfile Measure(float dpi)
     {
+        return Measure(dpi, Screen.PrimaryScreen.Bounds);
+    }
+
+    public static DisplayProfile Measure(float dpi, Rectangle bounds)
+    {
         if (dpi < 96f)
             dpi = 96f;
-        Rectangle bounds = Screen.PrimaryScreen.Bounds;
+        if (bounds.Width < 1 || bounds.Height < 1)
+            bounds = Screen.PrimaryScreen.Bounds;
         DisplayProfile p = new DisplayProfile();
         p.PhysW = bounds.Width;
         p.PhysH = bounds.Height;
@@ -45,16 +52,64 @@ internal static class DisplayScale
         float ratio = AspectRatio(p.LogicW, p.LogicH);
         p.SixteenTen = IsSixteenTen(ratio);
         p.Ultrawide = IsUltrawide(ratio);
-        p.DiagonalIn = ResolveDiagonalInches(bounds, dpi, p.SixteenTen);
+        bool hardware;
+        p.DiagonalIn = ResolveDiagonalInches(bounds, dpi, p.SixteenTen, out hardware);
+        p.HasHardwareDiagonal = hardware;
         p.Fit = ComputeFit(p);
         p.TextFit = ComputeTextFit(p);
         return p;
+    }
+
+    public static Rectangle BoundsFor(Control control)
+    {
+        try
+        {
+            if (control != null && control.IsHandleCreated)
+                return Screen.FromHandle(control.Handle).Bounds;
+        }
+        catch
+        {
+        }
+        try { return Screen.FromPoint(Control.MousePosition).Bounds; }
+        catch { return Screen.PrimaryScreen.Bounds; }
+    }
+
+    public static Rectangle WorkAreaFor(Control control)
+    {
+        try
+        {
+            if (control != null && control.IsHandleCreated)
+                return Screen.FromHandle(control.Handle).WorkingArea;
+        }
+        catch
+        {
+        }
+        return Screen.PrimaryScreen.WorkingArea;
+    }
+
+    public static int Px(int dip, float dpi, float fit)
+    {
+        if (dip <= 0)
+            return 0;
+        if (dpi < 96f)
+            dpi = 96f;
+        if (fit < 0.62f)
+            fit = 0.62f;
+        if (fit > 1f)
+            fit = 1f;
+        int px = (int)Math.Round(dip * (dpi / 96f) * fit);
+        return px < 1 ? 1 : px;
     }
 
     public static float ComputeFit(DisplayProfile p)
     {
         float fit = FitFromLogicalHeight(p.LogicH);
         float scale = p.Dpi / 96f;
+
+        if (IsLargeDesktop(p) && scale >= 1.25f && fit < 1f)
+            fit = 1f;
+        if (IsDesktopFhd(p))
+            fit = 1f;
 
         float floor = LaptopFloor(p.DiagonalIn, p.SixteenTen);
         float panel = StandardPanelFloor(p.PhysW, p.PhysH, p.DiagonalIn, p.SixteenTen);
@@ -65,7 +120,7 @@ internal static class DisplayScale
             // When Windows scale is already elevated, logical height dropped on purpose.
             // Do not yank Fit all the way back to the old laptop floor — that is what
             // made 16" FHD/FHD+ text feel huge while chrome stayed "fine".
-            if (scale >= 1.2f)
+            if (scale >= 1.2f && !IsLargeDesktop(p))
                 fit = Math.Min(want, fit + 0.04f);
             else
                 fit = want;
@@ -85,8 +140,32 @@ internal static class DisplayScale
     /// Extra multiplier for Point fonts only. Keeps window/chrome size, shrinks type
     /// on mid-size laptop panels where Segoe/Bahnschrift read large in the drawer.
     /// </summary>
+    public static bool IsLargeDesktop(DisplayProfile p)
+    {
+        if (p.DiagonalIn >= 24f)
+            return true;
+        if (IsDesktopFhd(p))
+            return true;
+        if (Near(p.PhysW, 3840) && Near(p.PhysH, 2160)
+            && (p.DiagonalIn <= 0f || p.DiagonalIn > 18.5f))
+            return true;
+        return false;
+    }
+
+    public static bool IsDesktopFhd(DisplayProfile p)
+    {
+        if (!Near(p.PhysW, 1920) || !Near(p.PhysH, 1080))
+            return false;
+        if (p.DiagonalIn < 22f)
+            return false;
+        return p.HasHardwareDiagonal || p.PhysW == 0;
+    }
+
     public static float ComputeTextFit(DisplayProfile p)
     {
+        if (IsDesktopFhd(p) || IsLargeDesktop(p))
+            return 1f;
+
         // 15–17" class with FHD / FHD+ native panels (user's 16" ~1080p / 16:10 case).
         bool compactLaptop = p.DiagonalIn > 0f && p.DiagonalIn <= 17.5f
             && p.PhysH > 0 && p.PhysH <= 1200;
@@ -222,12 +301,16 @@ internal static class DisplayScale
         return ratio >= 2.0f && ratio <= 3.6f;
     }
 
-    private static float ResolveDiagonalInches(Rectangle bounds, float dpi, bool sixteenTen)
+    private static float ResolveDiagonalInches(Rectangle bounds, float dpi, bool sixteenTen, out bool hardware)
     {
+        hardware = false;
         float estimated = EstimatedDiagonalInches(bounds, dpi);
         float edid = TryEdidDiagonalInches(bounds, sixteenTen, estimated);
         if (edid >= 10f && edid <= 45f)
+        {
+            hardware = true;
             return edid;
+        }
         if (estimated >= 10f && estimated <= 45f)
             return estimated;
         return 0f;

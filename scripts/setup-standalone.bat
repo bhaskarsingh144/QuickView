@@ -23,7 +23,7 @@ if not exist "%SRC_DIR%\Program.cs" (
 
 echo Step 1: Compiling QuickView...
 echo.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%build.ps1"
+powershell -NoProfile -File "%SCRIPT_DIR%build.ps1"
 if %errorLevel% neq 0 (
     echo ERROR: Build failed
     pause
@@ -47,8 +47,8 @@ echo To run QuickView:
 echo   - Double-click run.bat
 echo   - Or run: bin\QuickView.exe
 echo.
-echo The application will auto-start on Windows startup after first run.
-echo To disable auto-start, delete the shortcut from:
+echo Start with Windows is off until you set %%LOCALAPPDATA%%\QuickView\startup.txt to on.
+echo To disable auto-start later, delete the shortcut from:
 echo   %%APPDATA%%\Microsoft\Windows\Start Menu\Programs\Startup
 echo.
 echo Starting QuickView now...
