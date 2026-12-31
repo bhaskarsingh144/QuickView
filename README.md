@@ -61,12 +61,12 @@ Restart and Shut down require a second confirm within two seconds.
 
 ### Smart shell behavior
 
-- Stays visible beside normal windows; **parks off-screen** when a window is maximized or full-screen
-- **Reveal on right-edge hover**; parks again when you leave
+- **Hover-only park** while a real app window is open; **Rest** (visible, not topmost) on an empty desktop
+- **Reveal on right-edge hover** after a short dwell; parks again when you leave
 - **Pinned to all virtual desktops**; hidden from Task View clutter
-- Survives **Show Desktop** correctly
+- Recovers after **Win+D / Show Desktop** (iconic or cloaked panel is restored)
 - **Per-monitor DPI aware** — sharp text on high-DPI and mixed-DPI setups
-- Auto-starts on login (optional; easy to disable)
+- Start with Windows is **off** until `%LOCALAPPDATA%\QuickView\startup.txt` is `on`. EDR notes: [docs/CROWDSTRIKE.md](docs/CROWDSTRIKE.md)
 
 ---
 
@@ -108,10 +108,10 @@ Runs unit tests (SliderWheel, OpacityFade, DisplayScale, ChromeLayout, Brightnes
 
 | Situation | Behavior |
 | --- | --- |
-| Desktop / normal windows | Panel stays on the right edge |
-| Maximized or full-screen | Parks off-screen; move pointer to the right edge to show |
+| Empty desktop | Panel Rests on the right edge |
+| Any real app window | Parks off-screen; dwell on the right edge to reveal |
 | Virtual desktops | Same panel on every desktop |
-| Show Desktop | Panel returns when the desktop is showing |
+| Win+D / Show Desktop | Panel Rests on the empty desktop |
 
 **Metric chips** — resting shows CPU + Memory only; click CPU, Memory, GPU, or Disk for a detailed view; click again to return to the resting page.
 

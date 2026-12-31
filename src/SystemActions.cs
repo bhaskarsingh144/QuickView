@@ -64,17 +64,11 @@ internal static class SystemActions
                 return false;
             }
             string dir = Path.GetDirectoryName(exe) ?? "";
-            string comspec = Environment.GetEnvironmentVariable("ComSpec");
-            if (string.IsNullOrEmpty(comspec))
-                comspec = "cmd.exe";
-            // Delay so this process exits and drops Local\QuickView before the new start.
             Process.Start(new ProcessStartInfo
             {
-                FileName = comspec,
-                Arguments = "/c timeout /t 1 /nobreak >nul & start \"\" \"" + exe + "\"",
+                FileName = exe,
+                Arguments = "--wait-pid " + Process.GetCurrentProcess().Id,
                 WorkingDirectory = dir,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden,
                 UseShellExecute = false
             });
             Application.Exit();

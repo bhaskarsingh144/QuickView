@@ -26,6 +26,9 @@ Automated: `.\scripts\test.ps1` (DisplayScale + ChromeLayout suites).
 | ID | Result | Notes |
 |----|--------|-------|
 | B1 27″ 4K (or similar desktop) | | No obvious shrink vs prior build |
+| B2 24″ 1080p @100 / 125% | | Fit and TextFit stay near 1.0; hover strip scales with DPI × Fit |
+| B3 Win+D twice | | Empty desktop → app → Win+D; panel Rests without a windowed re-hover |
+| B4 Right-edge hover | | ~120 ms dwell; bottom-right Show Desktop corner does not pull |
 
 ## C. Regression
 
